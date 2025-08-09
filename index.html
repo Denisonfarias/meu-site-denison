@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel da Economia Brasileira (1999-2024)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals (Slate/Stone) -->
+    <!-- Application Structure Plan: A single-page dashboard with interactive filters for president and year. Key metrics are displayed in cards, while trends and comparisons are shown in three main charts (trends, fiscal balance, primary balance). A detailed data table provides raw numbers. This structure allows for both high-level overview and detailed exploration, prioritizing user-driven comparison over a static chronological view. -->
+    <!-- Visualization & Content Choices: 
+        - PIB/Inflação/Selic/Dívida -> Goal: Change/Compare -> Viz: Multi-line chart -> Interaction: Filter by president/year, hover tooltips -> Justification: Shows trends and correlations over time clearly -> Library: Chart.js/Canvas.
+        - Saldo Primário -> Goal: Compare -> Viz: Bar chart -> Interaction: Filter by president/year, hover tooltips -> Justification: Quickly shows surplus vs. deficit with color coding -> Library: Chart.js/Canvas.
+        - Gasto/Arrecadação -> Goal: Compare -> Viz: Bar Chart -> Interaction: Filter by president/year, hover tooltips -> Justification: Illustrates the magnitude of fiscal components and the resulting balance each year -> Library: Chart.js/Canvas.
+        - Full Data -> Goal: Organize -> Viz: HTML Table -> Interaction: Filter by president/year -> Justification: Provides access to the raw, precise numbers for detailed analysis -> Library/Method: HTML/JS.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* slate-50 */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            max-height: 50vh;
+        }
+        .filter-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .filter-btn.active {
+            background-color: #334155; /* slate-700 */
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .kpi-card {
+            background-color: white;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+            transition: transform 0.2s ease-in-out;
+        }
+        .kpi-card:hover {
+            transform: translateY(-4px);
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-slate-900">Panorama da Economia Brasileira</h1>
+            <p class="text-slate-600 mt-2">Análise interativa dos principais indicadores de 1999 a 2024</p>
+        </header>
+
+        <section id="filters" class="bg-white p-4 rounded-xl shadow-sm mb-8">
+            <h2 class="text-lg font-semibold mb-4 text-slate-700">Filtros Interativos</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-medium text-slate-600 mb-2">Presidente</label>
+                    <div id="president-filters" class="flex flex-wrap gap-2">
+                        <!-- Botões de filtro serão inseridos aqui pelo JS -->
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-2">Período (Ano)</label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="start-year" min="1999" max="2024" value="1999" class="w-full p-2 border border-slate-300 rounded-md shadow-sm focus:ring-slate-500 focus:border-slate-500">
+                        <span class="text-slate-500">-</span>
+                        <input type="number" id="end-year" min="1999" max="2024" value="2024" class="w-full p-2 border border-slate-300 rounded-md shadow-sm focus:ring-slate-500 focus:border-slate-500">
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="kpi-cards" class="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 mb-8">
+             <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Cresc. Médio do PIB</h3>
+                <p id="kpi-pib" class="text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Inflação Média (IPCA)</h3>
+                <p id="kpi-inflacao" class="text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Média Dívida/PIB</h3>
+                <p id="kpi-divida" class="text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Saldo Primário Acum.</h3>
+                <p id="kpi-saldo" class="text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+        </section>
+
+        <main class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm col-span-1 lg:col-span-2">
+                 <h2 class="text-xl font-semibold mb-4 text-slate-700">Tendências dos Indicadores Econômicos</h2>
+                 <p class="text-sm text-slate-500 mb-4">Visualize a evolução do PIB, Inflação, Taxa Selic e Dívida Pública ao longo do tempo. Use os filtros para comparar períodos e mandatos presidenciais.</p>
+                <div class="chart-container">
+                    <canvas id="trendsChart"></canvas>
+                </div>
+            </div>
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+                <h2 class="text-xl font-semibold mb-4 text-slate-700">Resultado Primário Anual</h2>
+                <p class="text-sm text-slate-500 mb-4">O gráfico de barras mostra os anos de superávit (positivo, em azul) e déficit (negativo, em vermelho) nas contas do governo.</p>
+                <div class="chart-container">
+                    <canvas id="saldoChart"></canvas>
+                </div>
+            </div>
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+                <h2 class="text-xl font-semibold mb-4 text-slate-700">Arrecadação vs. Gastos</h2>
+                 <p class="text-sm text-slate-500 mb-4">Compare o total arrecadado e o total gasto pelo governo a cada ano. Isso ajuda a entender a magnitude do orçamento e o balanço fiscal.</p>
+                <div class="chart-container">
+                    <canvas id="fiscalChart"></canvas>
+                </div>
+            </div>
+        </main>
+        
+        <section class="mt-8 bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+            <h2 class="text-xl font-semibold mb-4 text-slate-700">Dados Detalhados</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200">
+                    <thead class="bg-slate-50">
+                        <tr id="table-header">
+                            <!-- Cabeçalho da tabela gerado pelo JS -->
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="bg-white divide-y divide-slate-200">
+                        <!-- Corpo da tabela gerado pelo JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const economicData = [
+            { "Ano": 1999, "Presidente": "Fernando Henrique Cardoso", "Mandato": "2º mandato", "PIB (%)": 0.5, "Inflação (IPCA %)": 8.94, "Taxa Selic (%)": 19.00, "Dívida Pública (DLSP % do PIB)": 45.7, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.27, "Arrecadação Total (R$ trilhões)": 0.29, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2000, "Presidente": "Fernando Henrique Cardoso", "Mandato": "2º mandato", "PIB (%)": 4.3, "Inflação (IPCA %)": 5.97, "Taxa Selic (%)": 16.50, "Dívida Pública (DLSP % do PIB)": 44.8, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.31, "Arrecadação Total (R$ trilhões)": 0.32, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2001, "Presidente": "Fernando Henrique Cardoso", "Mandato": "2º mandato", "PIB (%)": 1.3, "Inflação (IPCA %)": 7.67, "Taxa Selic (%)": 19.00, "Dívida Pública (DLSP % do PIB)": 47.8, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.35, "Arrecadação Total (R$ trilhões)": 0.37, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2002, "Presidente": "Fernando Henrique Cardoso", "Mandato": "2º mandato", "PIB (%)": 2.7, "Inflação (IPCA %)": 12.53, "Taxa Selic (%)": 25.00, "Dívida Pública (DLSP % do PIB)": 56.1, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.40, "Arrecadação Total (R$ trilhões)": 0.43, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2003, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "1º mandato", "PIB (%)": 1.1, "Inflação (IPCA %)": 9.30, "Taxa Selic (%)": 16.50, "Dívida Pública (DLSP % do PIB)": 54.9, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.44, "Arrecadação Total (R$ trilhões)": 0.47, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2004, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "1º mandato", "PIB (%)": 5.8, "Inflação (IPCA %)": 7.60, "Taxa Selic (%)": 17.75, "Dívida Pública (DLSP % do PIB)": 52.9, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.47, "Arrecadação Total (R$ trilhões)": 0.51, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2005, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "1º mandato", "PIB (%)": 3.2, "Inflação (IPCA %)": 5.69, "Taxa Selic (%)": 18.00, "Dívida Pública (DLSP % do PIB)": 50.7, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.53, "Arrecadação Total (R$ trilhões)": 0.57, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2006, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "1º mandato", "PIB (%)": 4.0, "Inflação (IPCA %)": 3.14, "Taxa Selic (%)": 13.75, "Dívida Pública (DLSP % do PIB)": 45.6, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.59, "Arrecadação Total (R$ trilhões)": 0.64, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2007, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "2º mandato", "PIB (%)": 6.1, "Inflação (IPCA %)": 4.46, "Taxa Selic (%)": 11.25, "Dívida Pública (DLSP % do PIB)": 42.9, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.65, "Arrecadação Total (R$ trilhões)": 0.72, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2008, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "2º mandato", "PIB (%)": 5.1, "Inflação (IPCA %)": 5.90, "Taxa Selic (%)": 13.75, "Dívida Pública (DLSP % do PIB)": 39.2, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.73, "Arrecadação Total (R$ trilhões)": 0.81, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2009, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "2º mandato", "PIB (%)": -0.1, "Inflação (IPCA %)": 4.31, "Taxa Selic (%)": 8.75, "Dívida Pública (DLSP % do PIB)": 40.2, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.81, "Arrecadação Total (R$ trilhões)": 0.87, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2010, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "2º mandato", "PIB (%)": 7.5, "Inflação (IPCA %)": 5.91, "Taxa Selic (%)": 11.25, "Dívida Pública (DLSP % do PIB)": 39.4, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 0.98, "Arrecadação Total (R$ trilhões)": 1.01, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2011, "Presidente": "Dilma Rousseff", "Mandato": "1º mandato", "PIB (%)": 4.0, "Inflação (IPCA %)": 6.50, "Taxa Selic (%)": 11.00, "Dívida Pública (DLSP % do PIB)": 38.7, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 1.14, "Arrecadação Total (R$ trilhões)": 1.22, "Base Monetária (R$ bilhões)": null },
+            { "Ano": 2012, "Presidente": "Dilma Rousseff", "Mandato": "1º mandato", "PIB (%)": 1.9, "Inflação (IPCA %)": 5.84, "Taxa Selic (%)": 7.25, "Dívida Pública (DLSP % do PIB)": 36.9, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 1.32, "Arrecadação Total (R$ trilhões)": 1.38, "Base Monetária (R$ bilhões)": 233.4 },
+            { "Ano": 2013, "Presidente": "Dilma Rousseff", "Mandato": "1º mandato", "PIB (%)": 3.0, "Inflação (IPCA %)": 5.91, "Taxa Selic (%)": 10.00, "Dívida Pública (DLSP % do PIB)": 34.7, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 1.51, "Arrecadação Total (R$ trilhões)": 1.56, "Base Monetária (R$ bilhões)": 249.5 },
+            { "Ano": 2014, "Presidente": "Dilma Rousseff", "Mandato": "1º mandato", "PIB (%)": 0.5, "Inflação (IPCA %)": 6.41, "Taxa Selic (%)": 11.75, "Dívida Pública (DLSP % do PIB)": 35.4, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 1.69, "Arrecadação Total (R$ trilhões)": 1.67, "Base Monetária (R$ bilhões)": 263.5 },
+            { "Ano": 2015, "Presidente": "Dilma Rousseff", "Mandato": "2º mandato", "PIB (%)": -3.5, "Inflação (IPCA %)": 10.67, "Taxa Selic (%)": 14.25, "Dívida Pública (DLSP % do PIB)": 40.3, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 1.84, "Arrecadação Total (R$ trilhões)": 1.78, "Base Monetária (R$ bilhões)": 255.3 },
+            { "Ano": 2016, "Presidente": "Dilma Rousseff", "Mandato": "2º mandato", "PIB (%)": -3.3, "Inflação (IPCA %)": 6.29, "Taxa Selic (%)": 13.75, "Dívida Pública (DLSP % do PIB)": 46.1, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 1.98, "Arrecadação Total (R$ trilhões)": 1.89, "Base Monetária (R$ bilhões)": 270.3 },
+            { "Ano": 2017, "Presidente": "Michel Temer", "Mandato": "Mandato", "PIB (%)": 1.3, "Inflação (IPCA %)": 2.95, "Taxa Selic (%)": 7.00, "Dívida Pública (DLSP % do PIB)": 51.5, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 2.05, "Arrecadação Total (R$ trilhões)": 2.02, "Base Monetária (R$ bilhões)": 296.8 },
+            { "Ano": 2018, "Presidente": "Michel Temer", "Mandato": "Mandato", "PIB (%)": 1.8, "Inflação (IPCA %)": 3.75, "Taxa Selic (%)": 6.50, "Dívida Pública (DLSP % do PIB)": 53.8, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 2.17, "Arrecadação Total (R$ trilhões)": 2.13, "Base Monetária (R$ bilhões)": 302.0 },
+            { "Ano": 2019, "Presidente": "Jair Bolsonaro", "Mandato": "Mandato", "PIB (%)": 1.2, "Inflação (IPCA %)": 4.31, "Taxa Selic (%)": 4.50, "Dívida Pública (DLSP % do PIB)": 55.2, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": null, "Gasto Total (R$ trilhões)": 2.24, "Arrecadação Total (R$ trilhões)": 2.21, "Base Monetária (R$ bilhões)": 316.6 },
+            { "Ano": 2020, "Presidente": "Jair Bolsonaro", "Mandato": "Mandato", "PIB (%)": -3.3, "Inflação (IPCA %)": 4.52, "Taxa Selic (%)": 2.00, "Dívida Pública (DLSP % do PIB)": 63.4, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": -702.9, "Gasto Total (R$ trilhões)": 3.58, "Arrecadação Total (R$ trilhões)": 3.63, "Base Monetária (R$ bilhões)": 431.5 },
+            { "Ano": 2021, "Presidente": "Jair Bolsonaro", "Mandato": "Mandato", "PIB (%)": 4.8, "Inflação (IPCA %)": 10.06, "Taxa Selic (%)": 9.25, "Dívida Pública (DLSP % do PIB)": 61.0, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": 64.7, "Gasto Total (R$ trilhões)": 4.18, "Arrecadação Total (R$ trilhões)": 4.08, "Base Monetária (R$ bilhões)": 409.2 },
+            { "Ano": 2022, "Presidente": "Jair Bolsonaro", "Mandato": "Mandato", "PIB (%)": 3.0, "Inflação (IPCA %)": 5.79, "Taxa Selic (%)": 13.75, "Dívida Pública (DLSP % do PIB)": 57.6, "Resultado Primário": "Positivo", "Saldo Primário (R$ bilhões)": 126.0, "Gasto Total (R$ trilhões)": 4.73, "Arrecadação Total (R$ trilhões)": 4.21, "Base Monetária (R$ bilhões)": 419.7 },
+            { "Ano": 2023, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "3º mandato", "PIB (%)": 2.9, "Inflação (IPCA %)": 4.62, "Taxa Selic (%)": 11.75, "Dívida Pública (DLSP % do PIB)": 60.9, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": -249.1, "Gasto Total (R$ trilhões)": 5.20, "Arrecadação Total (R$ trilhões)": 4.31, "Base Monetária (R$ bilhões)": 422.7 },
+            { "Ano": 2024, "Presidente": "Luiz Inácio Lula da Silva", "Mandato": "3º mandato", "PIB (%)": 2.0, "Inflação (IPCA %)": 3.96, "Taxa Selic (%)": 10.50, "Dívida Pública (DLSP % do PIB)": 60.0, "Resultado Primário": "Negativo", "Saldo Primário (R$ bilhões)": -47.6, "Gasto Total (R$ trilhões)": 5.41, "Arrecadação Total (R$ trilhões)": 4.78, "Base Monetária (R$ bilhões)": 341.6 }
+        ];
+
+        let trendsChart, saldoChart, fiscalChart;
+        let selectedPresidents = [];
+        let startYear = 1999;
+        let endYear = 2024;
+
+        const presidentColors = {
+            'Fernando Henrique Cardoso': 'rgba(59, 130, 246, 0.7)', // blue-500
+            'Luiz Inácio Lula da Silva': 'rgba(239, 68, 68, 0.7)',   // red-500
+            'Dilma Rousseff': 'rgba(217, 70, 239, 0.7)',      // fuchsia-500
+            'Michel Temer': 'rgba(245, 158, 11, 0.7)',       // amber-500
+            'Jair Bolsonaro': 'rgba(34, 197, 94, 0.7)',      // green-500
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setupFilters();
+            applyFiltersAndRender();
+            
+            document.getElementById('start-year').addEventListener('change', applyFiltersAndRender);
+            document.getElementById('end-year').addEventListener('change', applyFiltersAndRender);
+        });
+        
+        function setupFilters() {
+            const presidents = [...new Set(economicData.map(d => d.Presidente))];
+            const container = document.getElementById('president-filters');
+            
+            const allBtn = document.createElement('button');
+            allBtn.textContent = 'Todos';
+            allBtn.className = 'filter-btn active px-4 py-2 text-sm font-medium bg-slate-200 text-slate-700 rounded-md hover:bg-slate-300';
+            allBtn.onclick = () => {
+                selectedPresidents = [];
+                document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                allBtn.classList.add('active');
+                applyFiltersAndRender();
+            };
+            container.appendChild(allBtn);
+
+            presidents.forEach(p => {
+                const btn = document.createElement('button');
+                btn.textContent = p;
+                btn.dataset.president = p;
+                btn.className = 'filter-btn px-4 py-2 text-sm font-medium bg-slate-200 text-slate-700 rounded-md hover:bg-slate-300';
+                btn.onclick = () => {
+                    document.querySelector('.filter-btn.active').classList.remove('active');
+                    btn.classList.add('active');
+                    selectedPresidents = [p];
+                    applyFiltersAndRender();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function applyFiltersAndRender() {
+            startYear = parseInt(document.getElementById('start-year').value) || 1999;
+            endYear = parseInt(document.getElementById('end-year').value) || 2024;
+
+            const filteredData = economicData.filter(d => {
+                const presidentMatch = selectedPresidents.length === 0 || selectedPresidents.includes(d.Presidente);
+                const yearMatch = d.Ano >= startYear && d.Ano <= endYear;
+                return presidentMatch && yearMatch;
+            });
+            
+            updateKPIs(filteredData);
+            updateCharts(filteredData);
+            updateTable(filteredData);
+        }
+
+        function formatNumber(num, type = 'percent') {
+            if (num === null || isNaN(num)) return '-';
+            if (type === 'percent') return num.toFixed(2).replace('.', ',') + '%';
+            if (type === 'currency') return 'R$ ' + num.toFixed(1).replace('.', ',') + ' bi';
+            return num.toFixed(2).replace('.', ',');
+        }
+
+        function updateKPIs(data) {
+            const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+            
+            const pibData = data.map(d => d['PIB (%)']).filter(v => v !== null);
+            document.getElementById('kpi-pib').textContent = formatNumber(avg(pibData));
+
+            const inflacaoData = data.map(d => d['Inflação (IPCA %)']).filter(v => v !== null);
+            document.getElementById('kpi-inflacao').textContent = formatNumber(avg(inflacaoData));
+
+            const dividaData = data.map(d => d['Dívida Pública (DLSP % do PIB)']).filter(v => v !== null);
+            document.getElementById('kpi-divida').textContent = formatNumber(avg(dividaData));
+
+            const saldoData = data.map(d => d['Saldo Primário (R$ bilhões)']).filter(v => v !== null);
+            const totalSaldo = saldoData.reduce((a, b) => a + b, 0);
+            document.getElementById('kpi-saldo').textContent = formatNumber(totalSaldo, 'currency');
+        }
+
+        function updateCharts(data) {
+            const labels = data.map(d => d.Ano);
+            
+            // Trends Chart
+            const trendsConfig = {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'PIB (%)', data: data.map(d => d['PIB (%)']), borderColor: '#3b82f6', tension: 0.1, yAxisID: 'y' },
+                        { label: 'Inflação (IPCA %)', data: data.map(d => d['Inflação (IPCA %)']), borderColor: '#ef4444', tension: 0.1, yAxisID: 'y' },
+                        { label: 'Taxa Selic (%)', data: data.map(d => d['Taxa Selic (%)']), borderColor: '#f97316', tension: 0.1, yAxisID: 'y' },
+                        { label: 'Dívida/PIB (%)', data: data.map(d => d['Dívida Pública (DLSP % do PIB)']), borderColor: '#8b5cf6', tension: 0.1, yAxisID: 'y' }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: false, title: { display: true, text: 'Percentual (%)' } } } }
+            };
+            if (trendsChart) { trendsChart.destroy(); }
+            trendsChart = new Chart(document.getElementById('trendsChart'), trendsConfig);
+
+            // Saldo Chart
+            const saldoData = data.map(d => d['Saldo Primário (R$ bilhões)']);
+            const saldoConfig = {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Saldo Primário (R$ bi)',
+                        data: saldoData,
+                        backgroundColor: saldoData.map(v => v >= 0 ? 'rgba(59, 130, 246, 0.7)' : 'rgba(239, 68, 68, 0.7)'),
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { title: { display: true, text: 'R$ Bilhões' } } } }
+            };
+            if (saldoChart) { saldoChart.destroy(); }
+            saldoChart = new Chart(document.getElementById('saldoChart'), saldoConfig);
+            
+            // Fiscal Chart
+            const fiscalConfig = {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Arrecadação Total', data: data.map(d => d['Arrecadação Total (R$ trilhões)']), backgroundColor: 'rgba(34, 197, 94, 0.7)' },
+                        { label: 'Gasto Total', data: data.map(d => d['Gasto Total (R$ trilhões)']), backgroundColor: 'rgba(239, 68, 68, 0.7)' }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: false }, y: { stacked: false, title: { display: true, text: 'R$ Trilhões' } } } }
+            };
+            if (fiscalChart) { fiscalChart.destroy(); }
+            fiscalChart = new Chart(document.getElementById('fiscalChart'), fiscalConfig);
+        }
+
+        function updateTable(data) {
+            const headerContainer = document.getElementById('table-header');
+            const bodyContainer = document.getElementById('table-body');
+            headerContainer.innerHTML = '';
+            bodyContainer.innerHTML = '';
+
+            if (data.length === 0) return;
+
+            const headers = Object.keys(data[0]);
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.scope = 'col';
+                th.className = 'px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider';
+                th.textContent = h;
+                headerContainer.appendChild(th);
+            });
+
+            data.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50';
+                headers.forEach(header => {
+                    const td = document.createElement('td');
+                    td.className = 'px-6 py-4 whitespace-nowrap text-sm text-slate-600';
+                    let value = row[header];
+                    if (typeof value === 'number') {
+                        value = value.toFixed(2).replace('.', ',');
+                    }
+                    td.textContent = value === null || value === undefined ? '-' : value;
+                    tr.appendChild(td);
+                });
+                bodyContainer.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
